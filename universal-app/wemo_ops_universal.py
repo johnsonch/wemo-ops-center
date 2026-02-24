@@ -34,7 +34,7 @@ except Exception as e:
 VERSION = "v5.3.0"
 SERVER_PORT = 5050
 HOOBS_PORT = 8581
-SERVER_URL = f"http://localhost:{SERVER_PORT}"
+DEFAULT_SERVER_URL = f"http://localhost:{SERVER_PORT}"
 HOOBS_URL = f"http://localhost:{HOOBS_PORT}"
 UPDATE_API_URL = "https://api.github.com/repos/qrussell/wemo-ops-center/releases/latest"
 UPDATE_PAGE_URL = "https://github.com/qrussell/wemo-ops-center/releases"
@@ -123,15 +123,30 @@ class UpdateManager:
         return False, None
 
 # ==============================================================================
+#  SERVER URL UTILS
+# ==============================================================================
+def normalize_server_url(url):
+    if not url: return ""
+    url = url.strip()
+    if not re.match(r"^https?://", url):
+        url = f"http://{url}"
+    return url.rstrip("/")
+
+# ==============================================================================
 #  API CLIENT
 # ==============================================================================
 class APIClient:
-    def __init__(self):
+    def __init__(self, url_getter):
         self.connected = False
+        self._url_getter = url_getter
+
+    def _url(self, path):
+        base = self._url_getter() or DEFAULT_SERVER_URL
+        return f"{base}{path}"
 
     def check_connection(self):
         try:
-            r = requests.get(f"{SERVER_URL}/api/status", timeout=0.5)
+            r = requests.get(self._url("/api/status"), timeout=0.5)
             if r.status_code == 200:
                 self.connected = True
                 return True
@@ -140,21 +155,21 @@ class APIClient:
         return False
 
     def get_devices(self):
-        try: return requests.get(f"{SERVER_URL}/api/devices", timeout=1).json()
+        try: return requests.get(self._url("/api/devices"), timeout=1).json()
         except: return []
 
     def get_schedules(self):
-        try: return requests.get(f"{SERVER_URL}/api/schedules", timeout=2).json()
+        try: return requests.get(self._url("/api/schedules"), timeout=2).json()
         except: return []
 
     def add_schedule(self, data):
         try: 
-            r = requests.post(f"{SERVER_URL}/api/schedules", json=data, timeout=2)
+            r = requests.post(self._url("/api/schedules"), json=data, timeout=2)
             return r.status_code == 200
         except: return False
 
     def delete_schedule(self, jid):
-        try: requests.delete(f"{SERVER_URL}/api/schedules?id={jid}", timeout=2)
+        try: requests.delete(self._url(f"/api/schedules?id={jid}"), timeout=2)
         except: pass
 
 # ==============================================================================
@@ -325,8 +340,11 @@ class WemoOpsApp(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
-        self.api = APIClient() 
         self.settings = self.load_json(SETTINGS_FILE, dict)
+        self.settings.setdefault("server_url", "")
+        self.settings.setdefault("use_local_service", True)
+        self.server_url_override = normalize_server_url(os.environ.get("WEMO_OPS_SERVER_URL", ""))
+        self.api = APIClient(self.get_server_url)
         self.profiles = self.load_json(PROFILE_FILE, dict)
         self.schedules = self.load_json(SCHEDULE_FILE, list) or []
         self.saved_subnets = self.settings.get("subnets", [])
@@ -424,6 +442,22 @@ class WemoOpsApp(ctk.CTk):
         try: ctk.set_widget_scaling(int(str(s).replace("%", ""))/100)
         except: pass
 
+    def get_server_url(self):
+        if self.server_url_override:
+            return self.server_url_override
+        use_local = self.settings.get("use_local_service", True)
+        configured = normalize_server_url(self.settings.get("server_url", ""))
+        if not use_local and configured:
+            return configured
+        return DEFAULT_SERVER_URL
+
+    def is_remote_mode(self):
+        if self.server_url_override:
+            return True
+        if self.settings.get("use_local_service", True):
+            return False
+        return bool(normalize_server_url(self.settings.get("server_url", "")))
+
     def create_nav_btn(self, text, view_name):
         btn = ctk.CTkButton(self.sidebar, text=f"  {text}", anchor="w", 
                             font=FONT_BODY, height=40,
@@ -446,12 +480,19 @@ class WemoOpsApp(ctk.CTk):
     def server_heartbeat(self):
         self.api.check_connection()
         try:
-            if self.api.connected:
-                self.svc_status.configure(text="✅ RUNNING", text_color="#28a745")
+            if self.is_remote_mode():
+                if self.api.connected:
+                    self.svc_status.configure(text="🌐 REMOTE ONLINE", text_color="#28a745")
+                else:
+                    self.svc_status.configure(text="🌐 REMOTE OFFLINE", text_color="orange")
                 self.btn_start_svc.pack_forget()
             else:
-                self.svc_status.configure(text="⚠️ STOPPED", text_color="orange")
-                self.btn_start_svc.pack(pady=(5,0), anchor="w")
+                if self.api.connected:
+                    self.svc_status.configure(text="✅ RUNNING", text_color="#28a745")
+                    self.btn_start_svc.pack_forget()
+                else:
+                    self.svc_status.configure(text="⚠️ STOPPED", text_color="orange")
+                    self.btn_start_svc.pack(pady=(5,0), anchor="w")
         except: pass
         self.after(5000, self.server_heartbeat)
 
@@ -1051,12 +1092,54 @@ class WemoOpsApp(ctk.CTk):
         ctk.CTkLabel(r2, text="UI Scaling:", font=FONT_BODY, text_color=COLOR_TEXT).pack(side="left")
         ctk.CTkComboBox(r2, values=["80%", "90%", "100%", "110%", "120%", "150%"], command=self.change_scaling, variable=ctk.StringVar(value=self.settings.get("scale", "100%")), width=150).pack(side="right")
 
+        r3 = ctk.CTkFrame(c, fg_color="transparent"); r3.pack(fill="x", padx=20, pady=(20, 10))
+        ctk.CTkLabel(r3, text="Use Local Service:", font=FONT_BODY, text_color=COLOR_TEXT).pack(side="left")
+        self.use_local_var = ctk.BooleanVar(value=self.settings.get("use_local_service", True) and not self.server_url_override)
+        self.use_local_switch = ctk.CTkSwitch(r3, text="", variable=self.use_local_var, command=self.save_server_settings)
+        self.use_local_switch.pack(side="right")
+        if self.server_url_override:
+            self.use_local_switch.configure(state="disabled")
+
+        r4 = ctk.CTkFrame(c, fg_color="transparent"); r4.pack(fill="x", padx=20, pady=10)
+        ctk.CTkLabel(r4, text="Server URL (Remote):", font=FONT_BODY, text_color=COLOR_TEXT).pack(side="left")
+        self.server_url_entry = ctk.CTkEntry(r4, width=320, placeholder_text="http://chum-bucket:5050")
+        current_url = self.settings.get("server_url", "")
+        if self.server_url_override:
+            current_url = self.server_url_override
+        if current_url:
+            self.server_url_entry.insert(0, current_url)
+        self.server_url_entry.pack(side="right")
+        if self.server_url_override:
+            self.server_url_entry.configure(state="disabled")
+
+        r5 = ctk.CTkFrame(c, fg_color="transparent"); r5.pack(fill="x", padx=20, pady=(5, 15))
+        ctk.CTkLabel(r5, text="Tip: Disable local service to use a remote server URL.", font=("Arial", 11), text_color=COLOR_SUBTEXT).pack(side="left")
+        ctk.CTkButton(r5, text="Save Server Settings", width=160, fg_color=COLOR_ACCENT, command=self.save_server_settings).pack(side="right")
+
     def change_theme(self, m): ctk.set_appearance_mode(m); self.settings["theme"]=m; self.save_json(SETTINGS_FILE, self.settings)
     def change_scaling(self, s): self.set_ui_scale(s); self.settings["scale"]=s; self.save_json(SETTINGS_FILE, self.settings)
+    def save_server_settings(self):
+        if self.server_url_override:
+            return
+        use_local = bool(self.use_local_var.get())
+        raw_url = self.server_url_entry.get().strip()
+        normalized = normalize_server_url(raw_url)
+        if not use_local and not normalized:
+            messagebox.showwarning("Missing Server URL", "Enter a remote Server URL or keep local service enabled.")
+            use_local = True
+            self.use_local_var.set(True)
+        self.settings["use_local_service"] = use_local
+        self.settings["server_url"] = normalized if raw_url else ""
+        self.save_json(SETTINGS_FILE, self.settings)
+        self.server_heartbeat()
 
     def show_qr_code(self):
         try:
-            ip = NetworkUtils.get_local_ip(); url = f"http://{ip}:{SERVER_PORT}"
+            if self.is_remote_mode():
+                url = self.get_server_url()
+            else:
+                ip = NetworkUtils.get_local_ip()
+                url = f"http://{ip}:{SERVER_PORT}"
             qr = qrcode.QRCode(box_size=10, border=4); qr.add_data(url); qr.make(fit=True)
             img = ctk.CTkImage(light_image=qr.make_image(fill_color="black", back_color="white").convert("RGB"), dark_image=qr.make_image(fill_color="black", back_color="white").convert("RGB"), size=(250, 250))
             win = ctk.CTkToplevel(self); win.title("Mobile App"); win.geometry("400x480"); win.transient(self); win.focus_force(); self.set_icon(win)
@@ -1071,6 +1154,8 @@ class WemoOpsApp(ctk.CTk):
         if h: self.after(0, lambda: self.btn_update.configure(text=f"⬇ Get {n}") or self.btn_update.pack(side="bottom", padx=10, pady=(0, 10)))
 
     def start_local_server(self):
+        if self.is_remote_mode():
+            return messagebox.showinfo("Remote Mode", "Local service is disabled. Enable it in Settings to start the service.")
         cmd = [SERVICE_EXE_PATH] if SERVICE_EXE_PATH and os.path.exists(SERVICE_EXE_PATH) else [sys.executable, "wemo_server.py"]
         try:
             startupinfo = subprocess.STARTUPINFO() if sys.platform == "win32" else None
