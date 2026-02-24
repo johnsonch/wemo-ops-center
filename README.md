@@ -153,6 +153,24 @@ This project is an independent open-source tool and is not affiliated with, endo
 
 * **Multi-Platform Support:** run the app on Windows, macOS, Linux, or Docker. 
 
+### Remote Server Mode (Desktop App)
+If you run the Wemo Ops Server on another machine, you can point the desktop app at it and disable the local service.
+
+* Open **Settings**
+* Toggle **Use Local Service** off
+* Enter your **Server URL** (example: `http://chum-bucket:5050`)
+* Click **Save Server Settings**
+
+You can also override via environment variable:
+* `WEMO_OPS_SERVER_URL=http://chum-bucket:5050`
+
+### Service Installation (Installers)
+Installers now allow you to skip installing the background service if you plan to use a remote server.
+
+* **macOS DMG:** The `Install_WemoOps.command` script prompts `Install background service? (y/N)`
+* **Windows (Inno Setup):** Optional task to “Install background service (local automation)”
+* **Linux DEB/RPM:** Prompts in interactive terminals; non-interactive installs can set `WEMO_OPS_ENABLE_SERVICE=0` to skip enabling/starting the service
+
 ## 📦 Installation (Linux):
 
 ```bash

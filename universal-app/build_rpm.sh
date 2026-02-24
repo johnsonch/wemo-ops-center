@@ -221,18 +221,35 @@ $INSTALL_DIR
 
 %post
 update-desktop-database &> /dev/null || :
-systemctl daemon-reload
-systemctl enable --now wemo-ops-server
-
-if command -v firewall-cmd &> /dev/null; then
-    if systemctl is-active --quiet firewalld; then
-        echo "🔥 Wemo Ops: Configuring Firewall Ports..."
-        firewall-cmd --permanent --add-port=5000/tcp &> /dev/null || :
-        firewall-cmd --permanent --add-port=5050/tcp &> /dev/null || :
-        firewall-cmd --permanent --add-port=49152-49155/tcp &> /dev/null || :
-        firewall-cmd --permanent --add-port=1900/udp &> /dev/null || :
-        firewall-cmd --reload &> /dev/null || :
+ENABLE_SERVICE=1
+if [ -t 0 ]; then
+    read -r -p "Enable and start Wemo Ops background service? (y/N): " INSTALL_SERVICE
+    INSTALL_SERVICE=${INSTALL_SERVICE,,}
+    if [ "$INSTALL_SERVICE" != "y" ] && [ "$INSTALL_SERVICE" != "yes" ]; then
+        ENABLE_SERVICE=0
     fi
+else
+    if [ "${WEMO_OPS_ENABLE_SERVICE:-}" = "0" ]; then
+        ENABLE_SERVICE=0
+    fi
+fi
+
+if [ "$ENABLE_SERVICE" -eq 1 ]; then
+    systemctl daemon-reload
+    systemctl enable --now wemo-ops-server
+
+    if command -v firewall-cmd &> /dev/null; then
+        if systemctl is-active --quiet firewalld; then
+            echo "🔥 Wemo Ops: Configuring Firewall Ports..."
+            firewall-cmd --permanent --add-port=5000/tcp &> /dev/null || :
+            firewall-cmd --permanent --add-port=5050/tcp &> /dev/null || :
+            firewall-cmd --permanent --add-port=49152-49155/tcp &> /dev/null || :
+            firewall-cmd --permanent --add-port=1900/udp &> /dev/null || :
+            firewall-cmd --reload &> /dev/null || :
+        fi
+    fi
+else
+    echo "Skipping background service enable/start."
 fi
 
 %preun

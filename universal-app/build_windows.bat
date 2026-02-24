@@ -164,13 +164,14 @@ echo Name: "english"; MessagesFile: "compiler:Default.isl"
 echo.
 echo [Tasks]
 echo Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+echo Name: "service"; Description: "Install background service (local automation)"; GroupDescription: "Automation:"; Flags: unchecked
 echo Name: "startup"; Description: "Automatically start background service"; GroupDescription: "Automation:"; Flags: checkablealone
 echo.
 echo [Files]
 echo ; 1. Main Dashboard
 echo Source: "dist\%APP_NAME%.exe"; DestDir: "{app}"; Flags: ignoreversion
 echo ; 2. Background Service
-echo Source: "dist\%SERVICE_EXE_NAME%.exe"; DestDir: "{app}"; Flags: ignoreversion
+echo Source: "dist\%SERVICE_EXE_NAME%.exe"; DestDir: "{app}"; Flags: ignoreversion; Tasks: service
 echo ; 3. HOOBS Integration Installer
 echo Source: "dist\%HOOBS_EXE_NAME%.exe"; DestDir: "{app}"; Flags: ignoreversion
 echo ; 4. Assets
@@ -179,10 +180,10 @@ echo.
 echo [Icons]
 echo Name: "{userprograms}\%APP_NAME%"; Filename: "{app}\%APP_NAME%.exe"; IconFilename: "{app}\app_icon.ico"
 echo Name: "{userdesktop}\%APP_NAME%"; Filename: "{app}\%APP_NAME%.exe"; IconFilename: "{app}\app_icon.ico"; Tasks: desktopicon
-echo Name: "{userstartup}\WemoOps Service"; Filename: "{app}\%SERVICE_EXE_NAME%.exe"; IconFilename: "{app}\app_icon.ico"; Tasks: startup
+echo Name: "{userstartup}\WemoOps Service"; Filename: "{app}\%SERVICE_EXE_NAME%.exe"; IconFilename: "{app}\app_icon.ico"; Tasks: startup; Check: WizardIsTaskSelected('service')
 echo.
 echo [Run]
-echo Filename: "{app}\%SERVICE_EXE_NAME%.exe"; Description: "Start Background Service"; Flags: nowait postinstall runasoriginaluser
+echo Filename: "{app}\%SERVICE_EXE_NAME%.exe"; Description: "Start Background Service"; Flags: nowait postinstall runasoriginaluser; Tasks: service; Check: WizardIsTaskSelected('service')
 echo Filename: "{app}\%APP_NAME%.exe"; Description: "Launch Dashboard"; Flags: nowait postinstall skipifsilent
 echo.
 echo [UninstallRun]

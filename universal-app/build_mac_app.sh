@@ -105,16 +105,19 @@ cp -R "\$DIR/\$APP_NAME.app" /Applications/
 
 # 2. Install Service
 echo "[2/3] Installing Background Service..."
-DATA_DIR="\$HOME/Library/Application Support/\$APP_NAME"
-mkdir -p "\$DATA_DIR"
-cp "\$DIR/Service_Binary/wemo_service" "\$DATA_DIR/"
-chmod +x "\$DATA_DIR/wemo_service"
+read -r -p "Install background service? (y/N): " INSTALL_SERVICE
+INSTALL_SERVICE=\${INSTALL_SERVICE,,}
+if [[ "\$INSTALL_SERVICE" == "y" || "\$INSTALL_SERVICE" == "yes" ]]; then
+    DATA_DIR="\$HOME/Library/Application Support/\$APP_NAME"
+    mkdir -p "\$DATA_DIR"
+    cp "\$DIR/Service_Binary/wemo_service" "\$DATA_DIR/"
+    chmod +x "\$DATA_DIR/wemo_service"
 
-# 3. Register LaunchAgent
-echo "[3/3] Registering Startup Service..."
-PLIST="\$HOME/Library/LaunchAgents/com.qrussell.wemoops.plist"
+    # 3. Register LaunchAgent
+    echo "[3/3] Registering Startup Service..."
+    PLIST="\$HOME/Library/LaunchAgents/com.qrussell.wemoops.plist"
 
-cat > "\$PLIST" <<PLIST_CONTENT
+    cat > "\$PLIST" <<PLIST_CONTENT
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -137,8 +140,11 @@ cat > "\$PLIST" <<PLIST_CONTENT
 </plist>
 PLIST_CONTENT
 
-launchctl unload "\$PLIST" 2>/dev/null || true
-launchctl load "\$PLIST"
+    launchctl unload "\$PLIST" 2>/dev/null || true
+    launchctl load "\$PLIST"
+else
+    echo "Skipping background service installation."
+fi
 
 echo ""
 echo "✅ Installation Complete!"

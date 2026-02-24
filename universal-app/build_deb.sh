@@ -199,16 +199,31 @@ if command -v update-desktop-database > /dev/null; then
 fi
 
 # 3. SERVICE AUTO-START (Critical Fix)
-if [ -d /run/systemd/system ]; then
+ENABLE_SERVICE=1
+if [ -t 0 ]; then
+    read -r -p "Enable and start Wemo Ops background service? (y/N): " INSTALL_SERVICE
+    INSTALL_SERVICE=${INSTALL_SERVICE,,}
+    if [ "$INSTALL_SERVICE" != "y" ] && [ "$INSTALL_SERVICE" != "yes" ]; then
+        ENABLE_SERVICE=0
+    fi
+else
+    if [ "${WEMO_OPS_ENABLE_SERVICE:-}" = "0" ]; then
+        ENABLE_SERVICE=0
+    fi
+fi
+
+if [ -d /run/systemd/system ] && [ "$ENABLE_SERVICE" -eq 1 ]; then
     echo "⚙️  Configuring Systemd Service..."
     systemctl daemon-reload
     systemctl enable wemo-ops-server
     systemctl restart wemo-ops-server
     echo "✅ Service Started."
+else
+    echo "Skipping background service enable/start."
 fi
 
 # 4. FIREWALL AUTO-CONFIG (UFW)
-if command -v ufw > /dev/null; then
+if [ "$ENABLE_SERVICE" -eq 1 ] && command -v ufw > /dev/null; then
     if ufw status | grep -q "Status: active"; then
         echo "🔥 Configuring UFW Firewall..."
         ufw allow 5000/tcp comment 'WemoOps Web UI'
@@ -222,7 +237,11 @@ fi
 
 echo "--------------------------------------------------------"
 echo "✅ Wemo Ops installed successfully!"
-echo "   Server is running at http://localhost:5050"
+if [ "$ENABLE_SERVICE" -eq 1 ]; then
+    echo "   Server is running at http://localhost:5050"
+else
+    echo "   Background service not enabled."
+fi
 echo "--------------------------------------------------------"
 POST
 chmod 755 "$STAGING_DIR/DEBIAN/postinst"
