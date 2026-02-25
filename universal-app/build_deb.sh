@@ -134,10 +134,39 @@ exec $INSTALL_DIR/wemo-ops-client "\$@"
 WRAPPER
 chmod 755 "$STAGING_DIR/usr/bin/wemo-ops"
 
-# --- B. SERVER SYMLINK ---
+# --- B. UNINSTALL HELPER ---
+cat > "$STAGING_DIR/usr/bin/wemo-ops-uninstall" <<UNINSTALL
+#!/bin/bash
+set -e
+
+PKG="$SAFE_NAME"
+
+echo "This will uninstall \$PKG and stop the background service."
+read -r -p "Continue? (y/N): " CONFIRM
+CONFIRM=\${CONFIRM,,}
+if [[ "\$CONFIRM" != "y" && "\$CONFIRM" != "yes" ]]; then
+    echo "Canceled."
+    exit 0
+fi
+
+if command -v apt-get > /dev/null; then
+    sudo apt-get remove -y "\$PKG"
+elif command -v dnf > /dev/null; then
+    sudo dnf remove -y "\$PKG"
+elif command -v rpm > /dev/null; then
+    sudo rpm -e "\$PKG"
+else
+    echo "No supported package manager found."
+    echo "Remove manually: sudo dpkg -r \$PKG"
+    exit 1
+fi
+UNINSTALL
+chmod 755 "$STAGING_DIR/usr/bin/wemo-ops-uninstall"
+
+# --- C. SERVER SYMLINK ---
 ln -s "$INSTALL_DIR/wemo-ops-server" "$STAGING_DIR/usr/bin/wemo-server"
 
-# --- C. DESKTOP SHORTCUT ---
+# --- D. DESKTOP SHORTCUT ---
 cat > "$STAGING_DIR/usr/share/applications/$SAFE_NAME.desktop" <<ENTRY
 [Desktop Entry]
 Type=Application
@@ -149,7 +178,7 @@ Terminal=false
 Categories=Utility;Network;
 ENTRY
 
-# --- D. SYSTEMD SERVICE ---
+# --- E. SYSTEMD SERVICE ---
 cat > "$STAGING_DIR/usr/lib/systemd/system/wemo-ops-server.service" <<SERVICE
 [Unit]
 Description=Wemo Ops Automation Server
@@ -165,7 +194,7 @@ User=root
 WantedBy=multi-user.target
 SERVICE
 
-# --- E. CONTROL FILE ---
+# --- F. CONTROL FILE ---
 SIZE=$(du -s "$STAGING_DIR" | cut -f1)
 
 cat > "$STAGING_DIR/DEBIAN/control" <<CTRL
@@ -181,7 +210,7 @@ Description: $DESC
  Wemo Ops is a complete automation suite for Belkin Wemo devices.
 CTRL
 
-# --- F. POST INSTALL SCRIPT (THE FIX) ---
+# --- G. POST INSTALL SCRIPT (THE FIX) ---
 cat > "$STAGING_DIR/DEBIAN/postinst" <<POST
 #!/bin/bash
 set -e
@@ -227,7 +256,7 @@ echo "--------------------------------------------------------"
 POST
 chmod 755 "$STAGING_DIR/DEBIAN/postinst"
 
-# --- G. PRE REMOVE SCRIPT ---
+# --- H. PRE REMOVE SCRIPT ---
 cat > "$STAGING_DIR/DEBIAN/prerm" <<PRE
 #!/bin/bash
 # Stop service before uninstall
