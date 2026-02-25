@@ -184,6 +184,34 @@ exec $INSTALL_DIR/wemo-ops-client "\$@"
 WRAPPER
 chmod 755 %{buildroot}/usr/bin/wemo-ops
 
+cat > %{buildroot}/usr/bin/wemo-ops-uninstall <<UNINSTALL
+#!/bin/bash
+set -e
+
+PKG="$SAFE_NAME"
+
+echo "This will uninstall \$PKG and stop the background service."
+read -r -p "Continue? (y/N): " CONFIRM
+CONFIRM=\${CONFIRM,,}
+if [[ "\$CONFIRM" != "y" && "\$CONFIRM" != "yes" ]]; then
+    echo "Canceled."
+    exit 0
+fi
+
+if command -v dnf > /dev/null; then
+    sudo dnf remove -y "\$PKG"
+elif command -v apt-get > /dev/null; then
+    sudo apt-get remove -y "\$PKG"
+elif command -v rpm > /dev/null; then
+    sudo rpm -e "\$PKG"
+else
+    echo "No supported package manager found."
+    echo "Remove manually: sudo rpm -e \$PKG"
+    exit 1
+fi
+UNINSTALL
+chmod 755 %{buildroot}/usr/bin/wemo-ops-uninstall
+
 ln -s $INSTALL_DIR/wemo-ops-server %{buildroot}/usr/bin/wemo-server
 
 cat > %{buildroot}/usr/share/applications/$SAFE_NAME.desktop <<ENTRY
@@ -215,6 +243,7 @@ SERVICE
 %files
 $INSTALL_DIR
 /usr/bin/wemo-ops
+/usr/bin/wemo-ops-uninstall
 /usr/bin/wemo-server
 /usr/share/applications/$SAFE_NAME.desktop
 /usr/lib/systemd/system/wemo-ops-server.service

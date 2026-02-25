@@ -41,6 +41,11 @@ No Python installation required.
 2.  **Provisioner** Follow the on-screen instructions to scan for and configure your Wemo devices.
 3.  **Dashboard** Scan Network, Control Devices, and Rename Devices.  IP, MAC, FW ver, SN, and HomeKit code are displayed.
 
+## 🧹 Uninstall
+* **macOS DMG:** Run `Uninstall_WemoOps.command` from the DMG to remove the app and local LaunchAgent service.
+* **Linux DEB/RPM:** Run `wemo-ops-uninstall` or use your package manager (`sudo apt remove wemo-ops` / `sudo dnf remove wemo-ops`).
+* **Windows:** Use Add/Remove Programs for Wemo Ops (the uninstaller stops app and background service).
+
 ## ⚠️ "Windows protected your PC" Warning
 When you launch `WemoOps.exe` for the first time, you may see a blue warning from Microsoft Defender SmartScreen.
 

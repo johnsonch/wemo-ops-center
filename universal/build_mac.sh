@@ -130,6 +130,36 @@ EOF
 
 chmod +x "$STAGING/Install_WemoOps.command"
 
+# Create an Uninstall Script for the user
+cat > "$STAGING/Uninstall_WemoOps.command" <<EOF
+#!/bin/bash
+set -e
+
+APP_NAME="WemoOps"
+PLIST="$HOME/Library/LaunchAgents/com.qrussell.wemoops.plist"
+DATA_DIR="$HOME/Library/Application Support/WemoOps"
+APP_PATH="/Applications/WemoOps.app"
+
+echo "Uninstalling \$APP_NAME..."
+read -r -p "This removes the app and local background service. Continue? (y/N): " CONFIRM
+CONFIRM=\${CONFIRM,,}
+if [[ "\$CONFIRM" != "y" && "\$CONFIRM" != "yes" ]]; then
+    echo "Canceled."
+    exit 0
+fi
+
+launchctl unload "\$PLIST" 2>/dev/null || true
+pkill -f "wemo_service" 2>/dev/null || true
+rm -f "\$PLIST"
+rm -rf "\$DATA_DIR"
+rm -f /tmp/wemo_ops.log /tmp/wemo_ops_err.log
+rm -rf "\$APP_PATH"
+
+echo "Uninstall complete."
+EOF
+
+chmod +x "$STAGING/Uninstall_WemoOps.command"
+
 # 5. CREATE DMG
 echo "[4/5] Creating DMG..."
 DMG_NAME="${APP_NAME}_${VERSION}_Installer.dmg"
